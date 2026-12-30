@@ -1,7 +1,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#define MAX 20
+#include "grid_input.h"
+
 #define INF 9999
 
 int ROWS,COLS;
@@ -23,48 +24,22 @@ int dc[] = {0,0,-1,1};
 void inputGridSize()
 {
     printf("Enter number of rows: ");
-    scanf("%d",&ROWS);
+    ROWS = readInt("the number of rows", 1, MAX);
 
     printf("Enter number of columns: ");
-    scanf("%d",&COLS);
+    COLS = readInt("the number of columns", 1, MAX);
 }
 
 void inputGrid()
 {
-    int i,j;
-
     printf("\nEnter grid values:\n");
+    printf("Use:\n");
+    printf(". for free path\n");
+    printf("X for obstacle\n");
+    printf("S for start\n");
+    printf("D for destination\n\n");
 
-    for(i=0;i<ROWS;i++)
-    {
-        for(j=0;j<COLS;j++)
-        {
-            scanf(" %c",&grid[i][j]);
-        }
-    }
-}
-
-void findStartAndDestination()
-{
-    int i,j;
-
-    for(i=0;i<ROWS;i++)
-    {
-        for(j=0;j<COLS;j++)
-        {
-            if(grid[i][j]=='S')
-            {
-                startRow=i;
-                startCol=j;
-            }
-
-            if(grid[i][j]=='D')
-            {
-                endRow=i;
-                endCol=j;
-            }
-        }
-    }
+    readGrid(grid, ROWS, COLS, &startRow, &startCol, &endRow, &endCol);
 }
 
 int heuristic(int row,int col)
@@ -169,23 +144,27 @@ void astar()
     }
 }
 
-void markPath()
+/* Walk the parent links back from the destination until the start. */
+void markPath(void)
 {
-    int row=endRow;
-    int col=endCol;
+    int row = endRow;
+    int col = endCol;
+    int steps = 0;
 
-    while(parentRow[row][col]!=-1)
+    while (row != startRow || col != startCol)
     {
-        if(grid[row][col]!='D')
-        {
-            grid[row][col]='*';
-        }
+        int previousRow = parentRow[row][col];
+        int previousCol = parentCol[row][col];
 
-        int tempRow=parentRow[row][col];
-        int tempCol=parentCol[row][col];
+        /* Defensive: a broken chain must never loop or index out of bounds. */
+        if (previousRow < 0 || previousCol < 0 || ++steps > ROWS * COLS)
+            fail("could not rebuild the path.");
 
-        row=tempRow;
-        col=tempCol;
+        if (grid[row][col] != 'D')
+            grid[row][col] = '*';
+
+        row = previousRow;
+        col = previousCol;
     }
 }
 
@@ -216,8 +195,6 @@ int main()
     inputGridSize();
 
     inputGrid();
-
-    findStartAndDestination();
 
     initializeArrays();
 

@@ -90,8 +90,13 @@ body{
   height: auto;
   border-radius: 6px;
   cursor: crosshair;
+  touch-action: none; /* a finger draws instead of scrolling the page */
   background: var(--grid-empty);
 }
+.canvas-scroll{ overflow-x: auto; }
+#gridCanvas.pan-mode{ touch-action: auto; cursor: grab; }
+#btnPan{ display: none; }
+
 .legend{
   display: flex;
   flex-wrap: wrap;
@@ -192,4 +197,13 @@ select{
   font-size: 12.5px;
   color: var(--text-dim);
   font-family: 'IBM Plex Mono', monospace;
+}
+
+/* Phones and small tablets: cells of at least 24px, with a scrollable grid */
+@media (max-width: 900px){
+  .canvas-panel, .control-panel{ width: 100%; }
+  #gridCanvas{ min-width: 744px; } /* 31 columns x 24px */
+  #btnPan{ display: inline-block; }
+  .mode-btn, .btn, select{ min-height: 44px; }
+  .mode-toggle{ flex-wrap: wrap; }
 }

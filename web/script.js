@@ -15,7 +15,9 @@ let end = { r: ROWS - 3, c: COLS - 3 };
 let visitedCells = [];
 let pathCells = [];
 let mode = 'obstacle';
-let isMouseDown = false;
+let isPointerDown = false;
+let paintValue = 1;        // what a drag writes: 1 draws obstacles, 0 erases
+let animationTimer = null; // the one pending animation step, if any
 
 const algoDescriptions = {
   bfs: "Explores layer by layer outward from the drone. Guarantees the shortest path on an unweighted grid, but explores broadly in all directions.",
@@ -50,7 +52,7 @@ function getCellColor(r, c) {
   return '#16213A';
 }
 
-// ===== Mouse interaction =====
+// ===== Pointer interaction (mouse, touch and pen) =====
 function cellFromEvent(e) {
   const rect = canvas.getBoundingClientRect();
   const scaleX = canvas.width / rect.width;
@@ -62,36 +64,48 @@ function cellFromEvent(e) {
   return { r, c };
 }
 
-function applyModeAt(r, c) {
-  if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return;
-  if (mode === 'obstacle') {
-    if ((r === start.r && c === start.c) || (r === end.r && c === end.c)) return;
-    grid[r][c] = grid[r][c] === 1 ? 0 : 1;
-  } else if (mode === 'start') {
-    if (grid[r][c] === 1) return;
-    start = { r, c };
-  } else if (mode === 'end') {
-    if (grid[r][c] === 1) return;
-    end = { r, c };
-  }
-  clearResults();
-  draw();
+function inBounds(r, c) {
+  return r >= 0 && r < ROWS && c >= 0 && c < COLS;
 }
 
-canvas.addEventListener('mousedown', (e) => {
-  isMouseDown = true;
+function isEndpoint(r, c) {
+  return (r === start.r && c === start.c) || (r === end.r && c === end.c);
+}
+
+function paintCell(r, c) {
+  if (!inBounds(r, c) || isEndpoint(r, c) || grid[r][c] === paintValue) return;
+  grid[r][c] = paintValue;
+  invalidateResults('Grid changed — plan the route again.');
+}
+
+function applyModeAt(r, c) {
+  if (!inBounds(r, c)) return;
+  if (mode === 'obstacle') {
+    // The first cell decides whether this stroke draws or erases.
+    paintValue = grid[r][c] === 1 ? 0 : 1;
+    paintCell(r, c);
+  } else if (mode === 'start' || mode === 'end') {
+    // The drone and the destination may not share a cell or sit on an obstacle.
+    if (grid[r][c] === 1 || isEndpoint(r, c)) return;
+    if (mode === 'start') start = { r, c };
+    else end = { r, c };
+    invalidateResults(mode === 'start' ? 'Drone moved.' : 'Destination moved.');
+  }
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (!e.isPrimary || e.button !== 0 || mode === 'pan') return;
+  isPointerDown = true;
   const { r, c } = cellFromEvent(e);
   applyModeAt(r, c);
 });
-canvas.addEventListener('mousemove', (e) => {
-  if (!isMouseDown || mode !== 'obstacle') return;
+canvas.addEventListener('pointermove', (e) => {
+  if (!isPointerDown || !e.isPrimary || mode !== 'obstacle') return;
   const { r, c } = cellFromEvent(e);
-  if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return;
-  if ((r === start.r && c === start.c) || (r === end.r && c === end.c)) return;
-  grid[r][c] = 1;
-  draw();
+  paintCell(r, c);
 });
-window.addEventListener('mouseup', () => { isMouseDown = false; });
+window.addEventListener('pointerup', () => { isPointerDown = false; });
+window.addEventListener('pointercancel', () => { isPointerDown = false; });
 
 // ===== Mode buttons =====
 document.querySelectorAll('.mode-btn').forEach(btn => {
@@ -99,6 +113,7 @@ document.querySelectorAll('.mode-btn').forEach(btn => {
     document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
     mode = btn.dataset.mode;
+    canvas.classList.toggle('pan-mode', mode === 'pan');
   });
 });
 
@@ -244,7 +259,29 @@ const algorithms = { bfs, dfs, dijkstra, astar };
 const algoNames = { bfs: 'BFS', dfs: 'DFS', dijkstra: "Dijkstra's", astar: 'A*' };
 
 // ===== Run / animate =====
+function stopAnimation() {
+  clearTimeout(animationTimer);
+  animationTimer = null;
+}
+
+function hideChart() {
+  if (compareChartInstance) {
+    compareChartInstance.destroy();
+    compareChartInstance = null;
+  }
+  document.getElementById('chartBlock').classList.add('hidden');
+}
+
+// Call after ANY change to the grid, drone or destination.
+function invalidateResults(message) {
+  clearResults();
+  hideChart();
+  document.getElementById('statusText').textContent = message;
+  draw();
+}
+
 function clearResults() {
+  stopAnimation();
   visitedCells = [];
   pathCells = [];
   document.getElementById('statExplored').textContent = '—';
@@ -254,6 +291,9 @@ function clearResults() {
 }
 
 function runAlgorithm(showAnimation = true) {
+  stopAnimation();
+  visitedCells = [];
+  pathCells = [];
   const algo = document.getElementById('algoSelect').value;
   const t0 = performance.now();
   const result = algorithms[algo]();
@@ -286,6 +326,7 @@ function runAlgorithm(showAnimation = true) {
 }
 
 function animateResult(result) {
+  stopAnimation();
   visitedCells = [];
   pathCells = [];
   const speed = 101 - Number(document.getElementById('speedRange').value);
@@ -297,7 +338,7 @@ function animateResult(result) {
       visitedCells.push(result.visited[i]);
       i++;
       draw();
-      setTimeout(stepVisited, delay);
+      animationTimer = setTimeout(stepVisited, delay);
     } else {
       let j = 0;
       function stepPath() {
@@ -305,7 +346,7 @@ function animateResult(result) {
           pathCells.push(result.path[j]);
           j++;
           draw();
-          setTimeout(stepPath, delay * 2);
+          animationTimer = setTimeout(stepPath, delay * 2);
         }
       }
       stepPath();
@@ -336,7 +377,7 @@ document.getElementById('btnCompare').addEventListener('click', () => {
     const t1 = performance.now();
     labels.push(algoNames[key]);
     explored.push(result.visited.length);
-    lengths.push(result.path ? result.path.length - 1 : 0);
+    lengths.push(result.path ? result.path.length - 1 : null); // null = no bar
     times.push(Number((t1 - t0).toFixed(3)));
   }
 
@@ -366,8 +407,9 @@ document.getElementById('btnCompare').addEventListener('click', () => {
     }
   });
 
-  document.getElementById('statusText').textContent =
-    `Compared all four algorithms on the current grid — see the chart for cells explored and path length.`;
+  document.getElementById('statusText').textContent = lengths.every(n => n === null)
+    ? 'Compared all four: no route exists — the destination is unreachable, so there are no path lengths to show.'
+    : 'Compared all four algorithms on the current grid — see the chart for cells explored and path length.';
 });
 
 // ===== Maze generation (recursive backtracker) =====
@@ -403,30 +445,21 @@ function generateMaze() {
     }
   }
 
-  clearResults();
-  document.getElementById('chartBlock').classList.add('hidden');
-  document.getElementById('statusText').textContent = 'Maze generated — pick an algorithm and plan a route.';
-  draw();
+  invalidateResults('Maze generated — pick an algorithm and plan a route.');
 }
 
 document.getElementById('btnMaze').addEventListener('click', generateMaze);
 
 document.getElementById('btnClearObstacles').addEventListener('click', () => {
   grid = createEmptyGrid();
-  clearResults();
-  document.getElementById('chartBlock').classList.add('hidden');
-  document.getElementById('statusText').textContent = 'Obstacles cleared.';
-  draw();
+  invalidateResults('Obstacles cleared.');
 });
 
 document.getElementById('btnReset').addEventListener('click', () => {
   grid = createEmptyGrid();
   start = { r: 2, c: 2 };
   end = { r: ROWS - 3, c: COLS - 3 };
-  clearResults();
-  document.getElementById('chartBlock').classList.add('hidden');
-  document.getElementById('statusText').textContent = 'Grid reset. Click the grid to place obstacles, then set the drone and destination.';
-  draw();
+  invalidateResults('Grid reset. Click the grid to place obstacles, then set the drone and destination.');
 });
 
 // ===== Init =====

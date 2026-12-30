@@ -1,6 +1,7 @@
 #include <stdio.h>
 
-#define MAX 20
+#include "grid_input.h"
+
 #define INF 9999
 
 int ROWS, COLS;
@@ -27,16 +28,14 @@ char routeGrid[MAX][MAX];
 void inputGridSize()
 {
     printf("Enter number of rows: ");
-    scanf("%d", &ROWS);
+    ROWS = readInt("the number of rows", 1, MAX);
 
     printf("Enter number of columns: ");
-    scanf("%d", &COLS);
+    COLS = readInt("the number of columns", 1, MAX);
 }
 
 void inputGrid()
 {
-    int i, j;
-
     printf("\nEnter grid values:\n");
     printf("Use:\n");
     printf(". for free path\n");
@@ -44,36 +43,7 @@ void inputGrid()
     printf("S for start\n");
     printf("D for destination\n\n");
 
-    for(i = 0; i < ROWS; i++)
-    {
-        for(j = 0; j < COLS; j++)
-        {
-            scanf(" %c", &grid[i][j]);
-        }
-    }
-}
-
-void findStartAndDestination()
-{
-    int i, j;
-
-    for(i = 0; i < ROWS; i++)
-    {
-        for(j = 0; j < COLS; j++)
-        {
-            if(grid[i][j] == 'S')
-            {
-                startRow = i;
-                startCol = j;
-            }
-
-            if(grid[i][j] == 'D')
-            {
-                endRow = i;
-                endCol = j;
-            }
-        }
-    }
+    readGrid(grid, ROWS, COLS, &startRow, &startCol, &endRow, &endCol);
 }
 
 void initializeArrays()
@@ -190,24 +160,27 @@ void dijkstra()
     }
 }
 
-void markPath(int endRow, int endCol)
+/* Walk the parent links back from the destination until the start. */
+void markPath(void)
 {
     int row = endRow;
     int col = endCol;
+    int steps = 0;
 
-    while(parentRow[row][col] != -1 &&
-          parentCol[row][col] != -1)
+    while (row != startRow || col != startCol)
     {
-        if(grid[row][col] != 'D')
-        {
+        int previousRow = parentRow[row][col];
+        int previousCol = parentCol[row][col];
+
+        /* Defensive: a broken chain must never loop or index out of bounds. */
+        if (previousRow < 0 || previousCol < 0 || ++steps > ROWS * COLS)
+            fail("could not rebuild the path.");
+
+        if (grid[row][col] != 'D')
             grid[row][col] = '*';
-        }
 
-        int tempRow = parentRow[row][col];
-        int tempCol = parentCol[row][col];
-
-        row = tempRow;
-        col = tempCol;
+        row = previousRow;
+        col = previousCol;
     }
 }
 
@@ -239,21 +212,65 @@ void printRouteGrid()
     }
 }
 
-void dfs(int row,int col,int steps)
+/*
+ * Can the destination still be reached from (row, col) without crossing
+ * the route built so far? Breadth-first search, O(ROWS * COLS).
+ */
+int canReachDestination(int row, int col)
+{
+    int seen[MAX][MAX] = {{0}};
+    int queueRow[MAX * MAX], queueCol[MAX * MAX];
+    int head = 0, tail = 0, i;
+
+    seen[row][col] = 1;
+    queueRow[tail] = row;
+    queueCol[tail++] = col;
+
+    while (head < tail)
+    {
+        int currentRow = queueRow[head];
+        int currentCol = queueCol[head++];
+
+        if (currentRow == endRow && currentCol == endCol)
+            return 1;
+
+        for (i = 0; i < 4; i++)
+        {
+            int newRow = currentRow + dr[i];
+            int newCol = currentCol + dc[i];
+
+            if (newRow >= 0 && newRow < ROWS && newCol >= 0 && newCol < COLS &&
+                grid[newRow][newCol] != 'X' &&
+                !dfsVisited[newRow][newCol] && !seen[newRow][newCol])
+            {
+                seen[newRow][newCol] = 1;
+                queueRow[tail] = newRow;
+                queueCol[tail++] = newCol;
+            }
+        }
+    }
+
+    return 0;
+}
+
+/*
+ * List routes in depth-first order. A branch is entered only if it can still
+ * reach the destination, so there are no dead-end searches: the work is
+ * O(maxRoutes * (ROWS * COLS)^2) instead of exponential.
+ */
+void dfs(int row, int col, int steps)
 {
     int i;
 
-    if(routeCount >= maxRoutes)
+    if (routeCount >= maxRoutes)
         return;
 
-    if(row == endRow && col == endCol)
+    if (row == endRow && col == endCol)
     {
         routeCount++;
 
-        printf("\nROUTE %d\n",routeCount);
-
-        printf("Distance = %d\n\n",steps);
-
+        printf("\nROUTE %d\n", routeCount);
+        printf("Distance = %d\n\n", steps);
         printRouteGrid();
 
         return;
@@ -261,32 +278,22 @@ void dfs(int row,int col,int steps)
 
     dfsVisited[row][col] = 1;
 
-    for(i=0;i<4;i++)
+    for (i = 0; i < 4 && routeCount < maxRoutes; i++)
     {
         int newRow = row + dr[i];
         int newCol = col + dc[i];
 
-        if(newRow >= 0 &&
-           newRow < ROWS &&
-           newCol >= 0 &&
-           newCol < COLS)
+        if (newRow >= 0 && newRow < ROWS && newCol >= 0 && newCol < COLS &&
+            grid[newRow][newCol] != 'X' &&
+            !dfsVisited[newRow][newCol] &&
+            canReachDestination(newRow, newCol))
         {
-            if(grid[newRow][newCol] != 'X' &&
-               dfsVisited[newRow][newCol] == 0)
-            {
-                if(grid[newRow][newCol] != 'D')
-                {
-                    routeGrid[newRow][newCol] = '*';
-                }
+            if (grid[newRow][newCol] != 'D')
+                routeGrid[newRow][newCol] = '*';
 
-                dfs(newRow,newCol,steps+1);
+            dfs(newRow, newCol, steps + 1);
 
-                if(grid[newRow][newCol] != 'D')
-                {
-                    routeGrid[newRow][newCol] =
-                    grid[newRow][newCol];
-                }
-            }
+            routeGrid[newRow][newCol] = grid[newRow][newCol];
         }
     }
 
@@ -295,24 +302,19 @@ void dfs(int row,int col,int steps)
 
 void showPossibleRoutes()
 {
-    int i,j;
+    int i, j;
 
     routeCount = 0;
 
-    printf("\nHow many possible routes do you want to see? ");
-    scanf("%d", &maxRoutes);
-
-    for(i=0;i<ROWS;i++)
+    for (i = 0; i < ROWS; i++)
     {
-        for(j=0;j<COLS;j++)
-        {
+        for (j = 0; j < COLS; j++)
             dfsVisited[i][j] = 0;
-        }
     }
 
     copyGrid();
 
-    dfs(startRow,startCol,0);
+    dfs(startRow, startCol, 0);
 }
 
 int main()
@@ -326,11 +328,8 @@ int main()
 
     inputGrid();
 
-    findStartAndDestination();
-
-    showPossibleRoutes();
-
-    printf("\n--- Showing top %d possible route(s) ---\n", maxRoutes);
+    printf("\nHow many possible routes do you want to see? ");
+    maxRoutes = readInt("the number of routes", 0, 100);
 
     initializeArrays();
 
@@ -343,7 +342,12 @@ int main()
         return 0;
     }
 
-    markPath(endRow, endCol);
+    printf("\n--- Showing up to %d route(s), depth-first order "
+           "(not ranked by length) ---\n", maxRoutes);
+
+    showPossibleRoutes();
+
+    markPath();
 
     printGrid();
 
