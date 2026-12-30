@@ -29,13 +29,16 @@
     <button id="btnDraw" class="mode-btn active" data-mode="obstacle">Draw obstacles</button>
     <button id="btnStart" class="mode-btn" data-mode="start">Place drone</button>
     <button id="btnEnd" class="mode-btn" data-mode="end">Place destination</button>
+    <button id="btnPan" class="mode-btn" data-mode="pan">Scroll grid</button>
   </div>
 </header>
 
 <main class="layout">
 
   <section class="canvas-panel">
-    <canvas id="gridCanvas"></canvas>
+    <div class="canvas-scroll">
+      <canvas id="gridCanvas"></canvas>
+    </div>
     <div class="legend">
       <span><i class="swatch swatch-drone"></i>Drone (start)</span>
       <span><i class="swatch swatch-dest"></i>Destination</span>
