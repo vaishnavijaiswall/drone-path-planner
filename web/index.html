@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Drone Delivery Path Planner</title>
+<title>SkyRoute · Drone Delivery Planner</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
@@ -21,14 +21,14 @@
       <circle cx="19.5" cy="19.5" r="1.6" fill="currentColor" opacity="0.7"/>
     </svg>
     <div>
-      <h1>Drone Delivery Path Planner</h1>
-      <p class="tagline">Grid-based route planning across four search strategies</p>
+      <h1>SkyRoute</h1>
+      <p class="tagline">Drone delivery route planning · simulation</p>
     </div>
   </div>
   <div class="mode-toggle">
-    <button id="btnDraw" class="mode-btn active" data-mode="obstacle">Draw obstacles</button>
-    <button id="btnStart" class="mode-btn" data-mode="start">Place drone</button>
-    <button id="btnEnd" class="mode-btn" data-mode="end">Place destination</button>
+    <button id="btnDraw" class="mode-btn active" data-mode="obstacle">Edit buildings</button>
+    <button id="btnStart" class="mode-btn" data-mode="start">Set pickup</button>
+    <button id="btnEnd" class="mode-btn" data-mode="end">Set drop-off</button>
     <button id="btnPan" class="mode-btn" data-mode="pan">Scroll grid</button>
   </div>
 </header>
@@ -40,9 +40,9 @@
       <canvas id="gridCanvas"></canvas>
     </div>
     <div class="legend">
-      <span><i class="swatch swatch-drone"></i>Drone (start)</span>
+      <span><i class="swatch swatch-drone"></i>Drone / pickup</span>
       <span><i class="swatch swatch-dest"></i>Destination</span>
-      <span><i class="swatch swatch-obstacle"></i>Obstacle</span>
+      <span><i class="swatch swatch-obstacle"></i>Building</span>
       <span><i class="swatch swatch-visited"></i>Explored</span>
       <span><i class="swatch swatch-path"></i>Flight path</span>
     </div>
@@ -62,7 +62,7 @@
     </div>
 
     <div class="panel-block button-row">
-      <button id="btnRun" class="btn btn-primary">Plan route</button>
+      <button id="btnRun" class="btn btn-primary">Plan mission</button>
       <button id="btnCompare" class="btn btn-secondary">Compare all four</button>
     </div>
 
@@ -78,9 +78,11 @@
     </div>
 
     <div class="panel-block stats-block">
-      <span class="panel-label">Flight telemetry</span>
+      <span class="panel-label">Mission status</span>
       <div class="stats-grid">
         <div class="stat"><span class="stat-label">Cells explored</span><span class="stat-value" id="statExplored">—</span></div>
+        <div class="stat"><span class="stat-label">Distance (simulated)</span><span class="stat-value" id="statDistance">—</span></div>
+        <div class="stat"><span class="stat-label">Est. delivery time</span><span class="stat-value" id="statEta">—</span></div>
         <div class="stat"><span class="stat-label">Path length</span><span class="stat-value" id="statLength">—</span></div>
         <div class="stat"><span class="stat-label">Execution time</span><span class="stat-value" id="statTime">—</span></div>
         <div class="stat"><span class="stat-label">Path found</span><span class="stat-value" id="statFound">—</span></div>

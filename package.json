@@ -2,7 +2,7 @@
   "name": "drone-path-planner",
   "private": true,
   "scripts": {
-    "test": "node --test tests/cli.test.js tests/web.test.js",
+    "test": "node --test tests/cli.test.js tests/web.test.js tests/algorithms.test.js",
     "test:cli": "node --test tests/cli.test.js",
     "test:web": "node --test tests/web.test.js"
   },

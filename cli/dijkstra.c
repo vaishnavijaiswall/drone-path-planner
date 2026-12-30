@@ -1,6 +1,7 @@
 #include <stdio.h>
 
 #include "grid_input.h"
+#include "min_heap.h"
 
 #define INF 9999
 
@@ -13,6 +14,8 @@ int visited[MAX][MAX];
 
 int parentRow[MAX][MAX];
 int parentCol[MAX][MAX];
+
+static MinHeap openSet;
 
 int startRow, startCol;
 int endRow, endCol;
@@ -82,81 +85,43 @@ void printGrid()
     }
 }
 
-void findMinimumCell(int *minRow, int *minCol)
+/* Dijkstra with a binary heap: O(V log V) on a grid. */
+void dijkstra(void)
 {
-    int i, j;
+    HeapNode current;
 
-    int min = INF;
+    heapClear(&openSet);
+    heapPush(&openSet, 0, 0, startRow, startCol);
 
-    *minRow = -1;
-    *minCol = -1;
-
-    for(i = 0; i < ROWS; i++)
+    while (heapPop(&openSet, &current))
     {
-        for(j = 0; j < COLS; j++)
-        {
-            if(visited[i][j] == 0 &&
-               distance[i][j] < min &&
-               grid[i][j] != 'X')
-            {
-                min = distance[i][j];
+        int row = current.row;
+        int col = current.col;
+        int i;
 
-                *minRow = i;
-                *minCol = j;
-            }
-        }
-    }
-}
-
-void updateNeighbors(int row, int col)
-{
-    int i;
-
-    for(i = 0; i < 4; i++)
-    {
-        int newRow = row + dr[i];
-        int newCol = col + dc[i];
-
-        if(newRow >= 0 &&
-           newRow < ROWS &&
-           newCol >= 0 &&
-           newCol < COLS)
-        {
-            if(grid[newRow][newCol] != 'X' &&
-               visited[newRow][newCol] == 0)
-            {
-                int newDistance = distance[row][col] + 1;
-
-                if(newDistance < distance[newRow][newCol])
-                {
-                    distance[newRow][newCol] = newDistance;
-
-                    parentRow[newRow][newCol] = row;
-                    parentCol[newRow][newCol] = col;
-                }
-            }
-        }
-    }
-}
-
-void dijkstra()
-{
-    int count;
-
-    for(count = 0; count < ROWS * COLS; count++)
-    {
-        int row, col;
-
-        findMinimumCell(&row, &col);
-
-        if(row == -1 || col == -1)
-        {
-            break;
-        }
+        if (visited[row][col])
+            continue; /* stale entry: already settled at a lower cost */
 
         visited[row][col] = 1;
 
-        updateNeighbors(row, col);
+        if (row == endRow && col == endCol)
+            return;
+
+        for (i = 0; i < 4; i++)
+        {
+            int newRow = row + dr[i];
+            int newCol = col + dc[i];
+
+            if (newRow >= 0 && newRow < ROWS && newCol >= 0 && newCol < COLS &&
+                grid[newRow][newCol] != 'X' && !visited[newRow][newCol] &&
+                distance[row][col] + 1 < distance[newRow][newCol])
+            {
+                distance[newRow][newCol] = distance[row][col] + 1;
+                parentRow[newRow][newCol] = row;
+                parentCol[newRow][newCol] = col;
+                heapPush(&openSet, distance[newRow][newCol], 0, newRow, newCol);
+            }
+        }
     }
 }
 
