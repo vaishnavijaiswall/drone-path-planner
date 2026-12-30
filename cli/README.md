@@ -65,3 +65,13 @@ gcc astar.c -o astar
 ## Author
 
 Vaishnavi Jaiswal
+
+## Input rules
+
+- Rows and columns: whole numbers from 1 to 20.
+- Cells: `.` free, `X` obstacle, `S` start, `D` destination (letters in either case).
+- Exactly one `S` and one `D`.
+- `dijkstra` also asks how many routes to list (0 to 100). Routes are listed in
+  depth-first order; they are not ranked by length.
+- Invalid or incomplete input stops the program with an `Error:` message and exit code 1.
+- Keep `grid_input.h` in the same folder as the two `.c` files.
