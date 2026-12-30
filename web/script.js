@@ -39,17 +39,42 @@ function draw() {
       const x = c * CELL, y = r * CELL;
       ctx.fillStyle = getCellColor(r, c);
       ctx.fillRect(x, y, CELL - 1, CELL - 1);
+      if (grid[r][c] === 1) { // building outline
+        ctx.strokeStyle = '#55555D';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x + 3.5, y + 3.5, CELL - 8, CELL - 8);
+      }
     }
+  }
+  drawDrone(pathCells.length ? pathCells[pathCells.length - 1] : start);
+}
+
+// Quadcopter marker. It follows the route as the path animates.
+function drawDrone({ r, c }) {
+  const x = (c + 0.5) * CELL, y = (r + 0.5) * CELL, a = CELL * 0.32;
+  ctx.fillStyle = '#121214';
+  ctx.fillRect(c * CELL, r * CELL, CELL - 1, CELL - 1);
+  ctx.strokeStyle = '#FF6A3D';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x - a, y - a); ctx.lineTo(x + a, y + a);
+  ctx.moveTo(x + a, y - a); ctx.lineTo(x - a, y + a);
+  ctx.stroke();
+  for (const [dx, dy] of [[-a, -a], [a, -a], [-a, a], [a, a]]) {
+    ctx.beginPath();
+    ctx.arc(x + dx, y + dy, CELL * 0.16, 0, 2 * Math.PI);
+    ctx.stroke();
   }
 }
 
 function getCellColor(r, c) {
-  if (r === start.r && c === start.c) return '#F2B84B';
-  if (r === end.r && c === end.c) return '#4AD9C0';
-  if (grid[r][c] === 1) return '#2B3B57';
-  if (pathCells.some(p => p.r === r && p.c === c)) return '#F2B84B';
-  if (visitedCells.some(p => p.r === r && p.c === c)) return '#2E4A78';
-  return '#16213A';
+  if (r === start.r && c === start.c) return '#FF6A3D';
+  if (r === end.r && c === end.c) return '#F5F5F5';
+  if (grid[r][c] === 1) return '#34343A';
+  if (pathCells.some(p => p.r === r && p.c === c)) return '#FF6A3D';
+  if (visitedCells.some(p => p.r === r && p.c === c)) return '#5A5A62';
+  // Road shading is scenery only: it has no effect on routing.
+  return r === 5 || r === 12 || c === 8 || c === 21 ? '#1D1D20' : '#121214';
 }
 
 // ===== Pointer interaction (mouse, touch and pen) =====
@@ -141,6 +166,54 @@ function reconstructPath(cameFrom, endKey) {
   return path.reverse();
 }
 
+// Binary min-heap ordered by key, then tie, then insertion order.
+// The same ordering as cli/min_heap.h, so both versions pick the same paths.
+class MinHeap {
+  constructor() {
+    this.items = [];
+    this.nextSeq = 0;
+  }
+
+  get size() {
+    return this.items.length;
+  }
+
+  static less(a, b) {
+    return (a.key - b.key || a.tie - b.tie || a.seq - b.seq) < 0;
+  }
+
+  push(key, tie, value) { // O(log n)
+    const items = this.items;
+    const node = { key, tie, seq: this.nextSeq++, value };
+    let i = items.length;
+    while (i > 0) {
+      const parent = (i - 1) >> 1;
+      if (!MinHeap.less(node, items[parent])) break;
+      items[i] = items[parent];
+      i = parent;
+    }
+    items[i] = node;
+  }
+
+  pop() { // O(log n); returns undefined when empty
+    const items = this.items;
+    if (!items.length) return undefined;
+    const top = items[0];
+    const last = items.pop();
+    if (items.length) {
+      let i = 0;
+      for (let child = 1; child < items.length; child = 2 * i + 1) {
+        if (child + 1 < items.length && MinHeap.less(items[child + 1], items[child])) child++;
+        if (!MinHeap.less(items[child], last)) break;
+        items[i] = items[child];
+        i = child;
+      }
+      items[i] = last;
+    }
+    return top.value;
+  }
+}
+
 function bfs() {
   const startKey = `${start.r},${start.c}`;
   const endKey = `${end.r},${end.c}`;
@@ -149,8 +222,9 @@ function bfs() {
   const cameFrom = {};
   const order = [];
 
-  while (queue.length) {
-    const cur = queue.shift();
+  // "head" walks forward instead of shift(), which re-indexes the whole array.
+  for (let head = 0; head < queue.length; head++) {
+    const cur = queue[head];
     const curKey = `${cur.r},${cur.c}`;
     order.push(cur);
     if (curKey === endKey) return { path: reconstructPath(cameFrom, endKey), visited: order };
@@ -166,28 +240,27 @@ function bfs() {
   return { path: null, visited: order };
 }
 
+// Preorder depth-first search, trying up, down, left, right. A cell counts as
+// visited when it is taken off the stack, not when it is first seen.
 function dfs() {
-  const startKey = `${start.r},${start.c}`;
   const endKey = `${end.r},${end.c}`;
-  const stack = [start];
-  const visited = new Set([startKey]);
+  const stack = [{ r: start.r, c: start.c, from: null }];
+  const visited = new Set();
   const cameFrom = {};
   const order = [];
 
   while (stack.length) {
-    const cur = stack.pop();
-    const curKey = `${cur.r},${cur.c}`;
-    if (order.length === 0 || order[order.length - 1].r !== cur.r || order[order.length - 1].c !== cur.c) {
-      order.push(cur);
-    }
+    const { r, c, from } = stack.pop();
+    const curKey = `${r},${c}`;
+    if (visited.has(curKey)) continue;
+    visited.add(curKey);
+    if (from) cameFrom[curKey] = from;
+    order.push({ r, c });
     if (curKey === endKey) return { path: reconstructPath(cameFrom, endKey), visited: order };
-    for (const n of neighbors(cur.r, cur.c)) {
-      const key = `${n.r},${n.c}`;
-      if (!visited.has(key)) {
-        visited.add(key);
-        cameFrom[key] = curKey;
-        stack.push(n);
-      }
+    // Push in reverse so the first neighbour is explored first.
+    const next = neighbors(r, c);
+    for (let i = next.length - 1; i >= 0; i--) {
+      if (!visited.has(`${next[i].r},${next[i].c}`)) stack.push({ ...next[i], from: curKey });
     }
   }
   return { path: null, visited: order };
@@ -200,23 +273,22 @@ function dijkstra() {
   const cameFrom = {};
   const visited = new Set();
   const order = [];
-  // simple priority queue via array (grid is small enough this is fine)
-  const pq = [{ key: startKey, r: start.r, c: start.c, d: 0 }];
+  const open = new MinHeap();
+  open.push(0, 0, { key: startKey, r: start.r, c: start.c });
 
-  while (pq.length) {
-    pq.sort((a, b) => a.d - b.d);
-    const cur = pq.shift();
+  while (open.size) {
+    const cur = open.pop();
     if (visited.has(cur.key)) continue;
     visited.add(cur.key);
     order.push({ r: cur.r, c: cur.c });
     if (cur.key === endKey) return { path: reconstructPath(cameFrom, endKey), visited: order };
     for (const n of neighbors(cur.r, cur.c)) {
       const key = `${n.r},${n.c}`;
-      const nd = cur.d + 1;
+      const nd = dist[cur.key] + 1;
       if (dist[key] === undefined || nd < dist[key]) {
         dist[key] = nd;
         cameFrom[key] = cur.key;
-        pq.push({ key, r: n.r, c: n.c, d: nd });
+        open.push(nd, 0, { key, r: n.r, c: n.c });
       }
     }
   }
@@ -228,15 +300,14 @@ function astar() {
   const endKey = `${end.r},${end.c}`;
   const h = (r, c) => Math.abs(r - end.r) + Math.abs(c - end.c);
   const g = { [startKey]: 0 };
-  const f = { [startKey]: h(start.r, start.c) };
   const cameFrom = {};
   const visited = new Set();
   const order = [];
-  const open = [{ key: startKey, r: start.r, c: start.c }];
+  const open = new MinHeap();
+  open.push(h(start.r, start.c), h(start.r, start.c), { key: startKey, r: start.r, c: start.c });
 
-  while (open.length) {
-    open.sort((a, b) => f[a.key] - f[b.key]);
-    const cur = open.shift();
+  while (open.size) {
+    const cur = open.pop();
     if (visited.has(cur.key)) continue;
     visited.add(cur.key);
     order.push({ r: cur.r, c: cur.c });
@@ -247,8 +318,9 @@ function astar() {
       if (g[key] === undefined || tentativeG < g[key]) {
         cameFrom[key] = cur.key;
         g[key] = tentativeG;
-        f[key] = tentativeG + h(n.r, n.c);
-        open.push({ key, r: n.r, c: n.c });
+        // Ties on f go to the smaller h, i.e. the cell nearer the goal.
+        const hn = h(n.r, n.c);
+        open.push(tentativeG + hn, hn, { key, r: n.r, c: n.c });
       }
     }
   }
@@ -390,19 +462,19 @@ document.getElementById('btnCompare').addEventListener('click', () => {
     data: {
       labels,
       datasets: [
-        { label: 'Cells explored', data: explored, backgroundColor: '#2E4A78' },
-        { label: 'Path length', data: lengths, backgroundColor: '#F2B84B' }
+        { label: 'Cells explored', data: explored, backgroundColor: '#5A5A62' },
+        { label: 'Path length', data: lengths, backgroundColor: '#FF6A3D' }
       ]
     },
     options: {
       responsive: true,
       plugins: {
-        legend: { labels: { color: '#E7ECF5', font: { size: 11 } } },
-        title: { display: true, text: 'Cells explored vs. path length, by algorithm', color: '#E7ECF5', font: { size: 12 } }
+        legend: { labels: { color: '#F5F5F5', font: { size: 11 } } },
+        title: { display: true, text: 'Cells explored vs. path length, by algorithm', color: '#F5F5F5', font: { size: 12 } }
       },
       scales: {
-        x: { ticks: { color: '#8494AD' }, grid: { color: '#223252' } },
-        y: { ticks: { color: '#8494AD' }, grid: { color: '#223252' }, beginAtZero: true }
+        x: { ticks: { color: '#A1A1A8' }, grid: { color: '#2A2A2E' } },
+        y: { ticks: { color: '#A1A1A8' }, grid: { color: '#2A2A2E' }, beginAtZero: true }
       }
     }
   });
@@ -464,3 +536,16 @@ document.getElementById('btnReset').addEventListener('click', () => {
 
 // ===== Init =====
 draw();
+
+// ===== Mission panel: simulated distance and time =====
+const CELL_METRES = 50;
+const DRONE_SPEED = 12; // metres per second
+new MutationObserver(() => {
+  const steps = parseInt(document.getElementById('statLength').textContent, 10);
+  const known = Number.isFinite(steps);
+  const seconds = Math.round(steps * CELL_METRES / DRONE_SPEED);
+  document.getElementById('statDistance').textContent =
+    known ? `${(steps * CELL_METRES / 1000).toFixed(2)} km` : '—';
+  document.getElementById('statEta').textContent =
+    known ? `${Math.floor(seconds / 60)} min ${seconds % 60} s` : '—';
+}).observe(document.getElementById('statLength'), { childList: true, characterData: true, subtree: true });

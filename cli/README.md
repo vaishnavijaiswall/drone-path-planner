@@ -74,4 +74,4 @@ Vaishnavi Jaiswal
 - `dijkstra` also asks how many routes to list (0 to 100). Routes are listed in
   depth-first order; they are not ranked by length.
 - Invalid or incomplete input stops the program with an `Error:` message and exit code 1.
-- Keep `grid_input.h` in the same folder as the two `.c` files.
+- Keep `grid_input.h` and `min_heap.h` in the same folder as the two `.c` files.

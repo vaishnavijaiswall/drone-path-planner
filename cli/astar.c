@@ -2,6 +2,7 @@
 #include <stdlib.h>
 
 #include "grid_input.h"
+#include "min_heap.h"
 
 #define INF 9999
 
@@ -14,6 +15,8 @@ int visited[MAX][MAX];
 
 int parentRow[MAX][MAX];
 int parentCol[MAX][MAX];
+
+static MinHeap openSet;
 
 int startRow,startCol;
 int endRow,endCol;
@@ -66,79 +69,47 @@ void initializeArrays()
     gCost[startRow][startCol]=0;
 }
 
-void findBestCell(int *bestRow,int *bestCol)
+/*
+ * A* with a binary heap: O(V log V) on a grid.
+ * Ties on f = g + h go to the smaller h, i.e. the cell nearer the goal.
+ */
+void astar(void)
 {
-    int i,j;
+    HeapNode current;
 
-    int bestF=INF;
+    heapClear(&openSet);
+    heapPush(&openSet, heuristic(startRow, startCol),
+             heuristic(startRow, startCol), startRow, startCol);
 
-    *bestRow=-1;
-    *bestCol=-1;
-
-    for(i=0;i<ROWS;i++)
+    while (heapPop(&openSet, &current))
     {
-        for(j=0;j<COLS;j++)
-        {
-            if(!visited[i][j] &&
-               grid[i][j]!='X')
-            {
-                int f=gCost[i][j]+heuristic(i,j);
-
-                if(f<bestF)
-                {
-                    bestF=f;
-
-                    *bestRow=i;
-                    *bestCol=j;
-                }
-            }
-        }
-    }
-}
-
-void astar()
-{
-    int count;
-
-    for(count=0;count<ROWS*COLS;count++)
-    {
-        int row,col;
-
-        findBestCell(&row,&col);
-
-        if(row==-1 || col==-1)
-            break;
-
-        visited[row][col]=1;
-
-        if(row==endRow && col==endCol)
-            return;
-
+        int row = current.row;
+        int col = current.col;
         int i;
 
-        for(i=0;i<4;i++)
+        if (visited[row][col])
+            continue; /* stale entry: already expanded at a lower cost */
+
+        visited[row][col] = 1;
+
+        if (row == endRow && col == endCol)
+            return;
+
+        for (i = 0; i < 4; i++)
         {
-            int newRow=row+dr[i];
-            int newCol=col+dc[i];
+            int newRow = row + dr[i];
+            int newCol = col + dc[i];
 
-            if(newRow>=0 &&
-               newRow<ROWS &&
-               newCol>=0 &&
-               newCol<COLS)
+            if (newRow >= 0 && newRow < ROWS && newCol >= 0 && newCol < COLS &&
+                grid[newRow][newCol] != 'X' && !visited[newRow][newCol] &&
+                gCost[row][col] + 1 < gCost[newRow][newCol])
             {
-                if(grid[newRow][newCol]!='X' &&
-                   !visited[newRow][newCol])
-                {
-                    int newCost=gCost[row][col]+1;
+                int h = heuristic(newRow, newCol);
 
-                    if(newCost<gCost[newRow][newCol])
-                    {
-                        gCost[newRow][newCol]=newCost;
-
-                        parentRow[newRow][newCol]=row;
-                        parentCol[newRow][newCol]=col;
-                    }
-                }
+                gCost[newRow][newCol] = gCost[row][col] + 1;
+                parentRow[newRow][newCol] = row;
+                parentCol[newRow][newCol] = col;
+                heapPush(&openSet, gCost[newRow][newCol] + h, h, newRow, newCol);
             }
         }
     }
